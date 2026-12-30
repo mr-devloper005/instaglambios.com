@@ -1,29 +1,43 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ArrowLeft, ArrowUpRight, Bookmark, Building2, Camera, CheckCircle2, Download, ExternalLink, FileText, Globe2, Mail, MapPin, Phone, Tag, UserRound } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Bookmark, Building2, CheckCircle2, Download, ExternalLink, FileText, Globe2, Mail, MapPin, Phone, Tag } from 'lucide-react'
 import { buildPostMetadata, buildTaskMetadata } from '@/lib/seo'
-import { fetchArticleComments, fetchTaskPostBySlug, fetchTaskPosts } from '@/lib/task-data'
+import { fetchArticleComments, fetchPaginatedTaskPosts, fetchTaskPostBySlug } from '@/lib/task-data'
 import { getTaskConfig, SITE_CONFIG, type TaskKey } from '@/lib/site-config'
 import type { SitePost } from '@/lib/site-connector'
 import { EditableSiteShell } from '@/editable/shell/EditableSiteShell'
 import { EditableArticleComments } from '@/editable/components/EditableArticleComments'
 import { getTaskTheme, taskThemeStyle } from '@/editable/theme/task-themes'
+import { EditableImage } from '@/editable/components/EditableImage'
+import { EditableSummaryNav, type SummaryItem } from '@/editable/components/EditableSummaryNav'
+import { Chip, SectionHeading, SummaryLayout, pageTitleClass, primaryButtonClass, secondaryButtonClass, sheetInset } from '@/editable/sections/PageSections'
+import { TaskPostGrid, categoryHref, getEditablePostImages, getPostCategory, getPostField, taskRoute, toPlainText } from '@/editable/cards/PostCards'
+import { taskNavLabel } from '@/editable/content/global.content'
 
 export const revalidate = 3
 
+// Route params arrive percent-encoded and the connector encodes them again.
+const decodeSlug = (value: string) => {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
 export async function generateEditableDetailMetadata(task: TaskKey, params: Promise<{ slug?: string; username?: string }>) {
   const resolved = await params
-  const slug = resolved.slug || resolved.username || ''
+  const slug = decodeSlug(resolved.slug || resolved.username || '')
   const post = await fetchTaskPostBySlug(task, slug)
   return post ? await buildPostMetadata(task, post) : await buildTaskMetadata(task)
 }
 
 export async function EditableTaskDetailRoute({ task, params }: { task: TaskKey; params: Promise<{ slug?: string; username?: string }> }) {
   const resolved = await params
-  const slug = resolved.slug || resolved.username || ''
+  const slug = decodeSlug(resolved.slug || resolved.username || '')
   const post = await fetchTaskPostBySlug(task, slug)
   if (!post) notFound()
-  const related = (await fetchTaskPosts(task, 7)).filter((item) => item.slug !== post.slug).slice(0, 4)
+  const related = (await fetchPaginatedTaskPosts(task, { limit: 8 })).posts.filter((item) => item.slug !== post.slug).slice(0, 3)
   const comments = task === 'article' ? await fetchArticleComments(post.slug, 50) : []
   return <TaskDetailView task={task} post={post} related={related} comments={comments} />
 }
@@ -119,19 +133,19 @@ export function TaskDetailView({ task, post, related, comments = [] }: { task: T
       <main style={taskThemeStyle(task)} className="min-h-screen bg-[var(--tk-bg)] text-[var(--tk-text)]">
         {task === 'listing' ? <ListingDetail post={post} related={related} /> : null}
         {task === 'classified' ? <ClassifiedDetail post={post} related={related} /> : null}
-        {task === 'image' ? <ImageDetail post={post} related={related} /> : null}
+        {task === 'image' ? <EditorialDetail task={task} post={post} related={related} /> : null}
         {task === 'sbm' ? <BookmarkDetail post={post} related={related} /> : null}
         {task === 'pdf' ? <PdfDetail post={post} related={related} /> : null}
-        {task === 'profile' ? <ProfileDetail post={post} related={related} /> : null}
-        {task === 'article' ? <ArticleDetail post={post} related={related} comments={comments} /> : null}
+        {task === 'profile' ? <EditorialDetail task={task} post={post} related={related} /> : null}
+        {task === 'article' ? <EditorialDetail task={task} post={post} related={related} comments={comments} /> : null}
       </main>
     </EditableSiteShell>
   )
 }
 
-function DetailMeta({ post, category, center = false }: { post: SitePost; category?: string; center?: boolean }) {
+function DetailMeta({ category }: { category?: string }) {
   return (
-    <div className={`mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 ${center ? 'justify-center' : ''}`}>
+    <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
       {category ? (
         <>
           <span className="text-sm text-[var(--tk-muted)]">{category}</span>
@@ -156,29 +170,124 @@ function BackLink({ task }: { task: TaskKey }) {
   const taskConfig = getTaskConfig(task)
   return (
     <Link href={taskConfig?.route || '/'} className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--tk-muted)] transition hover:text-[var(--tk-text)]">
-      <ArrowLeft className="h-4 w-4" /> Back to {taskConfig?.label || 'posts'}
+      <ArrowLeft className="h-4 w-4" /> Back to {taskNavLabel(task).toLowerCase()}
     </Link>
   )
 }
 
-// ----- Article: a quiet, centred reading column -----
-function ArticleDetail({ post, related, comments }: { post: SitePost; related: SitePost[]; comments: Array<{ id: string; name: string; comment: string; createdAt: string }> }) {
-  const images = getImages(post)
+// ----- Image, profile and article: banner, summary column, reading column -----
+
+/** Gives each body heading an id and returns the matching summary entries. */
+function buildBody(post: SitePost) {
+  const headings: SummaryItem[] = []
+  const html = formatPlainText(getBody(post)).replace(/<h([1-6])\b([^>]*)>([\s\S]*?)<\/h\1>/gi, (match, level: string, attrs: string, inner: string) => {
+    const label = toPlainText(inner)
+    if (!label) return match
+    // The page already has its h1.
+    const tag = `h${Math.max(2, Number(level))}`
+    const cleanAttrs = attrs.replace(/\s+id=("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    if (Number(level) > 3) return `<${tag}${cleanAttrs}>${inner}</${tag}>`
+    const id = `section-${headings.length + 1}`
+    headings.push({ id, label })
+    return `<${tag}${cleanAttrs} id="${id}">${inner}</${tag}>`
+  })
+  return { html, headings }
+}
+
+/** Accepts full URLs and bare domains; anything else is not linked. */
+const externalUrl = (value: string) => {
+  const url = value.trim()
+  if (/^https?:\/\/\S+$/i.test(url)) return url
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#]\S*)?$/i.test(url) ? `https://${url}` : ''
+}
+
+function EditorialDetail({ task, post, related, comments }: { task: TaskKey; post: SitePost; related: SitePost[]; comments?: Array<{ id: string; name: string; comment: string; createdAt: string }> }) {
+  const isProfile = task === 'profile'
+  const images = getEditablePostImages(post).slice(0, 12)
+  const mainImage = images[0]
+  // Profiles lead with a portrait, so only a second picture works as their banner.
+  const banner = isProfile ? images[1] : images[1] || images[0]
+  const gallery = images.slice(isProfile ? 2 : 1)
+  const category = getPostCategory(post)
+  const role = isProfile ? getPostField(post, ['role', 'designation', 'company']) : ''
+  const lead = leadText(post)
+  const { html, headings } = buildBody(post)
+  const website = externalUrl(getPostField(post, ['website', 'url', 'link']))
+  const email = getPostField(post, ['email'])
+  const phone = getPostField(post, ['phone', 'telephone', 'mobile'])
+  const location = getPostField(post, ['location', 'address', 'city'])
+  const hasContact = Boolean(website || email || phone || location)
+  const label = taskNavLabel(task)
+  const summary: SummaryItem[] = [
+    { id: 'introduction', label: 'Introduction' },
+    ...headings,
+    ...(gallery.length ? [{ id: 'gallery', label: 'Gallery' }] : []),
+    ...(hasContact ? [{ id: 'contact-details', label: isProfile ? 'Contact details' : 'Links' }] : []),
+    ...(comments ? [{ id: 'comments', label: 'Comments' }] : []),
+    ...(related.length ? [{ id: 'related', label: `More ${label.toLowerCase()}` }] : []),
+  ]
+
   return (
-    <>
-      <article className="mx-auto max-w-4xl px-6 py-14 sm:py-20">
-        <BackLink task="article" />
-        <p className="mt-10 text-xs font-medium uppercase tracking-[0.28em] text-[var(--tk-accent)]">{categoryOf(post, 'Article')}</p>
-        <h1 className="editable-display mt-5 text-balance text-4xl font-semibold leading-[1.06] tracking-[-0.03em] sm:text-5xl lg:text-[3.4rem]">{post.title}</h1>
-        <div className="mt-6 text-sm text-[var(--tk-muted)]">
-          <span>{SITE_CONFIG.name}</span>
+    <div className={`pb-16 pt-6 ${sheetInset}`}>
+      <BackLink task={task} />
+      {banner ? (
+        <div className="mt-5 aspect-[16/9] overflow-hidden bg-[#eef1f1] sm:aspect-[3.67/1]">
+          <EditableImage src={banner} alt="" eager className="h-full w-full object-cover" />
         </div>
-        {images[0] ? <img src={images[0]} alt="" className="mt-10 aspect-[16/9] w-full rounded-[var(--tk-radius)] border border-[var(--tk-line)] object-cover" /> : null}
-        <BodyContent post={post} />
-        <EditableArticleComments slug={post.slug} comments={comments} />
-      </article>
-      <RelatedStrip task="article" related={related} />
-    </>
+      ) : null}
+
+      <div className="pt-10">
+        <SummaryLayout aside={<EditableSummaryNav items={summary} />}>
+          <article>
+            <Chip href={category ? categoryHref(task, category) : taskRoute(task)}>{category || label}</Chip>
+            <div id="introduction" className="mt-7 flex flex-col gap-6 sm:flex-row sm:items-center">
+              {isProfile && mainImage ? <EditableImage src={mainImage} alt={post.title} eager className="h-32 w-32 shrink-0 bg-[#eef1f1] object-cover" /> : null}
+              <div className="min-w-0">
+                <h1 className={`break-words ${pageTitleClass}`}>{post.title}</h1>
+                {role ? <p className="mt-2 text-[15px] text-[var(--slot4-accent)]">{role}</p> : null}
+              </div>
+            </div>
+            {lead ? <p className="mt-6 break-words text-[15px] leading-7 text-[#3a3a3a]">{lead}</p> : null}
+            {!isProfile && mainImage ? <EditableImage src={mainImage} alt={post.title} eager className="mt-6 h-auto w-full bg-[#eef1f1]" /> : null}
+            <div className="article-content mt-8 text-[15px] leading-7 text-[#3a3a3a]" dangerouslySetInnerHTML={{ __html: html }} />
+
+            {gallery.length ? (
+              <section id="gallery" className="mt-10">
+                <h2 className="text-[1.375rem] font-bold uppercase">Gallery</h2>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  {gallery.map((image, index) => (
+                    <a key={image} href={image} target="_blank" rel="noopener noreferrer" className="block aspect-[4/3] overflow-hidden bg-[#eef1f1]">
+                      <EditableImage src={image} alt={`${post.title}, picture ${index + 2}`} className="h-full w-full object-cover" />
+                    </a>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            {hasContact ? (
+              <section id="contact-details" className="mt-10 border-t border-[#e6e6e6] pt-6">
+                <h2 className="text-[1.375rem] font-bold uppercase">{isProfile ? 'Contact details' : 'Links'}</h2>
+                {location ? <p className="mt-3 flex items-center gap-2 text-[15px]"><MapPin className="h-4 w-4 shrink-0 text-[var(--slot4-accent)]" /> {location}</p> : null}
+                <div className="mt-4 flex flex-wrap gap-3">
+                  {website ? <a href={website} target="_blank" rel="nofollow noopener noreferrer" className={primaryButtonClass}>Visit website <ExternalLink className="h-4 w-4" /></a> : null}
+                  {email ? <a href={`mailto:${email}`} className={secondaryButtonClass}><Mail className="h-4 w-4" /> Email</a> : null}
+                  {phone ? <a href={`tel:${phone.replace(/[^+\d]/g, '')}`} className={secondaryButtonClass}><Phone className="h-4 w-4" /> Call</a> : null}
+                </div>
+              </section>
+            ) : null}
+
+            {comments ? <div id="comments"><EditableArticleComments slug={post.slug} comments={comments} /></div> : null}
+          </article>
+        </SummaryLayout>
+      </div>
+
+      {related.length ? (
+        <section id="related" className="pt-16">
+          <SectionHeading title={`More ${label.toLowerCase()}`} href={taskRoute(task)} />
+          <TaskPostGrid posts={related} task={task} />
+        </section>
+      ) : null}
+    </div>
   )
 }
 
@@ -203,7 +312,7 @@ function ListingDetail({ post, related }: { post: SitePost; related: SitePost[] 
             <div className="min-w-0">
               <Kicker task="listing">Business listing</Kicker>
               <h1 className="editable-display mt-4 text-4xl font-semibold leading-[1.04] tracking-[-0.03em] sm:text-5xl">{post.title}</h1>
-              <DetailMeta post={post} category={getField(post, ['category'])} />
+              <DetailMeta category={getField(post, ['category'])} />
             </div>
           </div>
           {leadText(post) ? <p className="mt-7 max-w-2xl text-lg leading-8 text-[var(--tk-muted)]">{leadText(post)}</p> : null}
@@ -239,7 +348,7 @@ function ClassifiedDetail({ post, related }: { post: SitePost; related: SitePost
           <div className="mt-7 rounded-[var(--tk-radius)] border border-[var(--tk-line)] bg-[var(--tk-surface)] p-7 shadow-[0_22px_60px_rgba(15,23,42,0.08)]">
             <Kicker task="classified">Classified</Kicker>
             <h1 className="editable-display mt-4 text-2xl font-semibold leading-tight tracking-[-0.02em]">{post.title}</h1>
-            <DetailMeta post={post} category={getField(post, ['category'])} />
+            <DetailMeta category={getField(post, ['category'])} />
             <p className="editable-display mt-6 text-4xl font-semibold tracking-[-0.03em] text-[var(--tk-accent)]">{price || 'Open offer'}</p>
             <div className="mt-6 space-y-2.5">
               {condition ? <BadgeLine label="Condition" value={condition} /> : null}
@@ -258,35 +367,6 @@ function ClassifiedDetail({ post, related }: { post: SitePost; related: SitePost
         </article>
       </section>
       <RelatedStrip task="classified" related={related} />
-    </>
-  )
-}
-
-// ----- Image: a dark, gallery-led canvas -----
-function ImageDetail({ post, related }: { post: SitePost; related: SitePost[] }) {
-  const images = getImages(post)
-  const gallery = images.length ? images : ['/placeholder.svg?height=900&width=1200']
-  return (
-    <>
-      <section className="mx-auto max-w-[var(--editable-container)] px-6 py-14 sm:py-20 lg:px-8">
-        <BackLink task="image" />
-        <div className="mt-8 grid gap-10 lg:grid-cols-[1.4fr_0.6fr]">
-          <div className="columns-1 gap-5 [column-fill:_balance] sm:columns-2">
-            {gallery.map((image, index) => (
-              <figure key={`${image}-${index}`} className="mb-5 break-inside-avoid overflow-hidden rounded-[var(--tk-radius)] border border-[var(--tk-line)] bg-[var(--tk-surface)]">
-                <img src={image} alt="" className="w-full object-cover" />
-              </figure>
-            ))}
-          </div>
-          <aside className="lg:sticky lg:top-24 lg:self-start">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[var(--tk-line)] px-3.5 py-1.5 text-xs font-medium text-[var(--tk-muted)]"><Camera className="h-3.5 w-3.5 text-[var(--tk-accent)]" /> Image story</div>
-            <h1 className="editable-display mt-6 text-4xl font-semibold leading-[1.05] tracking-[-0.03em] sm:text-5xl">{post.title}</h1>
-            {leadText(post) ? <p className="mt-6 text-lg leading-8 text-[var(--tk-muted)]">{leadText(post)}</p> : null}
-            <BodyContent post={post} compact />
-          </aside>
-        </div>
-      </section>
-      <RelatedStrip task="image" related={related} />
     </>
   )
 }
@@ -352,40 +432,6 @@ function PdfDetail({ post, related }: { post: SitePost; related: SitePost[] }) {
         </aside>
       </div>
     </section>
-  )
-}
-
-// ----- Profile: identity-first with a sticky portrait -----
-function ProfileDetail({ post, related }: { post: SitePost; related: SitePost[] }) {
-  const images = getImages(post)
-  const role = getField(post, ['role', 'designation', 'company', 'location'])
-  const website = getField(post, ['website', 'url'])
-  const email = getField(post, ['email'])
-  return (
-    <>
-      <section className="mx-auto max-w-[var(--editable-container)] px-6 py-14 sm:py-20 lg:px-8">
-        <BackLink task="profile" />
-        <div className="mt-8 grid gap-10 lg:grid-cols-[360px_minmax(0,1fr)]">
-          <aside className="lg:sticky lg:top-24 lg:self-start">
-            <div className="rounded-[var(--tk-radius)] border border-[var(--tk-line)] bg-[var(--tk-surface)] p-8 text-center shadow-[0_22px_60px_rgba(15,23,42,0.08)]">
-              <div className="mx-auto flex h-32 w-32 items-center justify-center overflow-hidden rounded-full border border-[var(--tk-line)] bg-[var(--tk-raised)]">
-                {images[0] ? <img src={images[0]} alt="" className="h-full w-full object-cover" /> : <UserRound className="h-14 w-14 text-[var(--tk-muted)]" />}
-              </div>
-              <h1 className="editable-display mt-6 text-2xl font-semibold tracking-[-0.02em]">{post.title}</h1>
-              {role ? <p className="mt-2 text-xs font-medium uppercase tracking-[0.16em] text-[var(--tk-accent)]">{role}</p> : null}
-              <DetailMeta post={post} center />
-              <ContactAction website={website} email={email} bare />
-            </div>
-          </aside>
-          <article className="min-w-0">
-            <Kicker task="profile">Profile</Kicker>
-            <BodyContent post={post} />
-            <ImageStrip images={images.slice(1)} label="Gallery" />
-          </article>
-        </div>
-      </section>
-      <RelatedStrip task="profile" related={related} />
-    </>
   )
 }
 

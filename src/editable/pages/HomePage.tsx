@@ -1,14 +1,14 @@
 import type { Metadata } from 'next'
 import { SchemaJsonLd } from '@/components/seo/schema-jsonld'
-import { SITE_CONFIG, type TaskKey } from '@/lib/site-config'
+import { SITE_CONFIG } from '@/lib/site-config'
 import { buildPageMetadata } from '@/lib/seo'
-import { fetchHomeTaskFeed, fetchHomeTimeSections, type HomeTimeSection } from '@/lib/task-data'
+import { fetchPaginatedTaskPosts } from '@/lib/task-data'
 import { pagesContent } from '@/editable/content/pages.content'
-import type { SitePost } from '@/lib/site-connector'
 import {
   EditableHomeHero,
   EditableMagazineSplit,
   EditableTimeCollections,
+  type HomeTaskPosts,
 } from '@/editable/sections/HomeSections'
 import { EditableSiteShell } from '@/editable/shell/EditableSiteShell'
 import { Ads } from '@/lib/ads'
@@ -26,20 +26,23 @@ export async function generateMetadata(): Promise<Metadata> {
   })
 }
 
-type TaskFeedItem = { task: (typeof SITE_CONFIG.tasks)[number]; posts: SitePost[] }
+const POSTS_PER_SECTION = 24
 
-function uniquePosts(posts: SitePost[]) {
-  return Array.from(new Map(posts.map((post) => [post.slug || post.id || post.title, post])).values())
+// Every enabled section is fetched on its own, so a busy section can never push
+// another one off the homepage.
+async function fetchHomeSections(): Promise<HomeTaskPosts[]> {
+  const tasks = SITE_CONFIG.tasks.filter((task) => task.enabled)
+  return Promise.all(
+    tasks.map(async ({ key }) => {
+      const { posts, pagination } = await fetchPaginatedTaskPosts(key, { limit: POSTS_PER_SECTION })
+      const unique = Array.from(new Map(posts.filter((post) => post.slug).map((post) => [post.slug, post])).values())
+      return { task: key, posts: unique, total: pagination.total }
+    })
+  )
 }
 
 export default async function HomePage() {
-  const primaryTask = (SITE_CONFIG.tasks.find((task) => task.enabled)?.key || 'article') as TaskKey
-  const primaryRoute = SITE_CONFIG.taskViews[primaryTask] || `/${primaryTask}`
-  const taskFeed: TaskFeedItem[] = await fetchHomeTaskFeed(30, { timeoutMs: 2500 })
-  const primaryPosts = uniquePosts(
-    taskFeed.find(({ task }) => task.key === primaryTask)?.posts || taskFeed.flatMap(({ posts }) => posts)
-  ).slice(0, 30)
-  const timeSections: HomeTimeSection[] = await fetchHomeTimeSections(primaryTask, { limit: 10, timeoutMs: 2500 })
+  const sections = await fetchHomeSections()
   const baseUrl = SITE_CONFIG.baseUrl.replace(/\/$/, '')
 
   return (
@@ -59,37 +62,13 @@ export default async function HomePage() {
           }}
         />
 
-        {/* Dark hero with carousel */}
-        <EditableHomeHero
-          primaryTask={primaryTask}
-          primaryRoute={primaryRoute}
-          posts={primaryPosts}
-          timeSections={timeSections}
-        />
+        <h1 className="sr-only">{SITE_CONFIG.name}: {pagesContent.home.hero.title.join(' ')}</h1>
 
-        <div className="mx-auto max-w-[1280px] px-4 py-4">
-          <Ads slot="header" showLabel eager className="mx-auto w-full" />
-        </div>
-
-        {/* Editor's Pick + Hot Right Now */}
-        <EditableMagazineSplit
-          primaryTask={primaryTask}
-          primaryRoute={primaryRoute}
-          posts={primaryPosts}
-          timeSections={timeSections}
-        />
-
-        {/* Editor Verified + Writer CTA + Stats + Authors + Latest Posts */}
-        <EditableTimeCollections
-          primaryTask={primaryTask}
-          primaryRoute={primaryRoute}
-          posts={primaryPosts}
-          timeSections={timeSections}
-        />
-
-        <div className="mx-auto max-w-[1280px] px-4 py-4">
-          <Ads slot="sidebar" showLabel eager className="mx-auto w-full" />
-        </div>
+        <EditableHomeHero sections={sections} />
+        <Ads slot="header" showLabel eager className="mx-auto mt-8 w-full" />
+        <EditableMagazineSplit sections={sections} />
+        <EditableTimeCollections sections={sections} />
+        <Ads slot="sidebar" showLabel className="mx-auto mb-14 w-full" />
       </main>
     </EditableSiteShell>
   )
