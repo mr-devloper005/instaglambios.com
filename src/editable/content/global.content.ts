@@ -1,54 +1,45 @@
+import { SITE_CONFIG, type TaskKey } from '@/lib/site-config'
 import { slot4BrandConfig } from '@/editable/theme/brand.config'
+
+const taskNavLabels: Record<TaskKey, string> = {
+  article: 'Articles',
+  listing: 'Listings',
+  classified: 'Classifieds',
+  image: 'Images',
+  profile: 'Profiles',
+  sbm: 'Bookmarks',
+  pdf: 'Documents',
+}
+
+export const taskNavLabel = (task: TaskKey) => taskNavLabels[task]
+
+// Navigation follows the sections enabled in tasks.config.ts, so it never links
+// to a section this site does not publish.
+const taskLinks = SITE_CONFIG.tasks
+  .filter((task) => task.enabled)
+  .map((task) => ({ label: taskNavLabels[task.key], href: task.route }))
 
 export const globalContent = {
   site: {
     name: slot4BrandConfig.siteName,
-    tagline: slot4BrandConfig.tagline || 'Independent reading platform',
+    tagline: slot4BrandConfig.tagline,
     domain: slot4BrandConfig.domain,
     baseUrl: slot4BrandConfig.baseUrl,
   },
   nav: {
-    tagline: 'Independent reading platform',
     primaryLinks: [
-      { label: 'Articles', href: '/articles' },
-      { label: 'Visuals', href: '/image-sharing' },
-      { label: 'Listings', href: '/listings' },
-      { label: 'Contact', href: '/contact' },
+      { label: 'Home', href: '/' },
+      ...taskLinks,
+      { label: 'Search', href: '/search' },
+      { label: 'About', href: '/about' },
+      { label: 'Contact Us', href: '/contact' },
     ],
-    actions: {
-      primary: { label: 'Start exploring', href: '/' },
-      secondary: { label: 'Submit', href: '/contact' },
-    },
   },
   footer: {
-    tagline: 'Stories, resources, and discoverable posts',
-    description: 'A connected publishing surface for articles, visuals, listings, profiles, bookmarks, and downloadable resources.',
     columns: [
-      {
-        title: 'Explore',
-        links: [
-          { label: 'Articles', href: '/articles' },
-          { label: 'Listings', href: '/listings' },
-          { label: 'Images', href: '/image-sharing' },
-          { label: 'PDF Library', href: '/pdf' },
-        ],
-      },
-      {
-        title: 'Site',
-        links: [
-          { label: 'About', href: '/about' },
-          { label: 'Contact', href: '/contact' },
-        ],
-      },
+      { title: 'Explore', links: [{ label: 'Home', href: '/' }, ...taskLinks, { label: 'Search', href: '/search' }] },
+      { title: 'Site', links: [{ label: 'About', href: '/about' }, { label: 'Contact us', href: '/contact' }] },
+      { title: 'Account', links: [{ label: 'Login', href: '/login' }, { label: 'Sign up', href: '/signup' }, { label: 'Write a draft', href: '/create' }] },
     ],
-    bottomNote: 'Built for clean discovery and connected publishing.',
   },
-  commonLabels: {
-    readMore: 'Read more',
-    viewAll: 'View all',
-    explore: 'Explore',
-    latest: 'Latest',
-    related: 'Related',
-    published: 'Published',
-  },
-} as const
+}

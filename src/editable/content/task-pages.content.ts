@@ -36,8 +36,8 @@ export const taskPageVoices = {
   },
   profile: {
     eyebrow: 'People and profiles',
-    headline: 'Profiles with identity, trust, and reputation cues.',
-    description: 'Profile pages should make people, brands, and entities feel discoverable rather than buried in a generic feed.',
+    headline: 'Profiles',
+    description: 'People and businesses on the site. Open a profile for their story and contact details.',
     filterLabel: 'Filter profile category',
     secondaryNote: 'Make identity and credibility visible before the grid begins.',
     chips: ['Identity first', 'Trust cues', 'Creator/business cards'],
@@ -60,8 +60,8 @@ export const taskPageVoices = {
   },
   image: {
     eyebrow: 'Visual gallery',
-    headline: 'Image posts with a gallery-first browsing experience.',
-    description: 'Image pages should lead with visual impact, stronger cards, and a portfolio-like rhythm.',
+    headline: 'Images',
+    description: 'The newest image posts. Open one for the full picture and the story behind it.',
     filterLabel: 'Filter visual category',
     secondaryNote: 'Let images carry the page before long text does.',
     chips: ['Gallery', 'Visual-first', 'Portfolio mood'],

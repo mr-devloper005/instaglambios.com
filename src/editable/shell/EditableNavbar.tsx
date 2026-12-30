@@ -3,176 +3,123 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Menu, Moon, Search, X, User } from 'lucide-react'
+import { CircleUserRound, Images, LogOut, Mail, Menu, PenLine, Search, X } from 'lucide-react'
 import { SITE_CONFIG } from '@/lib/site-config'
 import { useEditableLocalAuthSession } from '@/editable/components/EditableLocalAuthForms'
+import { EditableLogo } from '@/editable/shell/EditableLogo'
+import { globalContent } from '@/editable/content/global.content'
 
-const LOGO_IMG = <img src="/favicon.png?v=20260413" alt={SITE_CONFIG.name} className="h-8 w-8 shrink-0 object-contain" />
+const enabledTasks = SITE_CONFIG.tasks.filter((task) => task.enabled)
+const firstTask = enabledTasks[0]
+const navLinks = globalContent.nav.primaryLinks
+
+function SearchForm({ className = '' }: { className?: string }) {
+  return (
+    <form action="/search" role="search" className={`flex h-10 ${className}`}>
+      <input
+        name="q"
+        type="search"
+        aria-label="Search posts"
+        placeholder="Search here..."
+        className="min-w-0 flex-1 border border-r-0 border-[#dcdcdc] bg-white px-4 text-sm outline-none placeholder:text-[#767676] focus:border-[var(--slot4-accent)]"
+      />
+      <button type="submit" aria-label="Search" className="flex w-14 shrink-0 items-center justify-center bg-[var(--slot4-accent-fill)] text-white transition hover:bg-[var(--slot4-dark-bg)]">
+        <Search className="h-4 w-4" />
+      </button>
+    </form>
+  )
+}
 
 export function EditableNavbar() {
   const [open, setOpen] = useState(false)
-  const [showSearch, setShowSearch] = useState(false)
   const pathname = usePathname()
   const { session, logout } = useEditableLocalAuthSession()
-
-  const enabledTasks = SITE_CONFIG.tasks.filter((t) => t.enabled)
-  const listingTask = enabledTasks.find((t) => t.key === 'listing')
-  const articleTask = enabledTasks.find((t) => t.key === 'article')
-
-  const navLinks = [
-    { label: 'Home', href: '/' },
-    ...(articleTask ? [{ label: 'Articles', href: articleTask.route }] : []),
-    ...(listingTask ? [{ label: 'Listings', href: listingTask.route }] : []),
-    { label: 'Contact', href: '/contact' },
-    { label: 'Create', href: '/create' },
-  ]
+  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`))
 
   return (
-    <header className="sticky top-0 z-50 border-b border-gray-200 bg-white shadow-sm">
-      <nav className="mx-auto flex h-[64px] w-full max-w-[1280px] items-center gap-3 px-4 sm:px-6">
-        {/* Logo */}
-        <Link href="/" className="mr-3 flex shrink-0 items-center gap-2">
-          {LOGO_IMG}
-          <span className="hidden text-[17px] font-bold tracking-tight text-gray-900 sm:block">
-            {SITE_CONFIG.name}
-          </span>
-        </Link>
+    <>
+      <p className="px-4 py-2 text-center text-xs text-white">{SITE_CONFIG.tagline}</p>
 
-        {/* Desktop nav */}
-        <div className="hidden items-center gap-0.5 lg:flex">
-          {navLinks.map((item) => {
-            const active = item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(`${item.href}/`)
-            return (
-              <Link
-                key={item.href + item.label}
-                href={item.href}
-                className={`rounded px-3 py-1.5 text-sm font-medium transition ${
-                  active ? 'bg-gray-100 font-semibold text-gray-900' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                }`}
-              >
-                {item.label}
-              </Link>
-            )
-          })}
-        </div>
-
-        {/* Right side */}
-        <div className="ml-auto flex items-center gap-2">
-          {/* Search */}
-          {showSearch ? (
-            <form
-              action="/search"
-              className="flex items-center gap-1.5 rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5"
-            >
-              <Search className="h-3.5 w-3.5 shrink-0 text-gray-400" />
-              <input
-                name="q"
-                type="search"
-                placeholder="Search…"
-                autoFocus
-                className="w-32 bg-transparent text-sm outline-none"
-              />
-              <button type="button" onClick={() => setShowSearch(false)} aria-label="Close search">
-                <X className="h-3.5 w-3.5 text-gray-400" />
-              </button>
-            </form>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setShowSearch(true)}
-              className="flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-500 transition hover:border-gray-300 hover:text-gray-700"
-              aria-label="Search"
-            >
-              <Search className="h-4 w-4" />
-              <span className="hidden sm:inline">Search</span>
-              <kbd className="hidden rounded border border-gray-200 bg-gray-100 px-1 py-0.5 text-[10px] font-mono leading-none sm:inline">
-                Ctrl K
-              </kbd>
-            </button>
-          )}
-
-          {/* Dark mode toggle (UI only) */}
-          <button
-            type="button"
-            className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-700"
-            aria-label="Toggle dark mode"
-          >
-            <Moon className="h-5 w-5" />
-          </button>
-
-          {/* User / auth */}
-          {session ? (
-            <button
-              type="button"
-              onClick={logout}
-              className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-700"
-              aria-label="Logout"
-            >
-              <User className="h-5 w-5" />
-            </button>
-          ) : (
-            <Link
-              href="/login"
-              className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-700"
-              aria-label="Login"
-            >
-              <User className="h-5 w-5" />
+      <header className="sticky top-0 z-50 border-b border-[#dcdcdc] bg-white lg:static">
+        <div className="flex h-[72px] items-center justify-between gap-6 px-5 sm:px-8 lg:h-[86px] lg:px-[4%]">
+          <EditableLogo />
+          <div className="hidden items-center gap-2 lg:flex">
+            <SearchForm className="w-[250px]" />
+            <Link href="/contact" className="inline-flex h-10 items-center gap-2 whitespace-nowrap bg-[var(--slot4-accent-fill)] px-4 text-sm text-white transition hover:bg-[var(--slot4-dark-bg)]">
+              Get in Touch <Mail className="h-4 w-4" />
             </Link>
-          )}
-
-          {/* Mobile hamburger */}
+          </div>
           <button
             type="button"
-            onClick={() => setOpen((v) => !v)}
-            className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 lg:hidden"
-            aria-label="Toggle menu"
+            onClick={() => setOpen((value) => !value)}
+            aria-expanded={open}
+            aria-controls="mobile-menu"
+            aria-label={open ? 'Close menu' : 'Open menu'}
+            className="flex h-11 w-11 shrink-0 items-center justify-center lg:hidden"
           >
-            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
           </button>
         </div>
-      </nav>
 
-      {/* Mobile drawer */}
-      {open ? (
-        <div className="border-t border-gray-100 bg-white px-4 py-4 lg:hidden">
-          <form
-            action="/search"
-            className="mb-4 flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2"
-          >
-            <Search className="h-4 w-4 shrink-0 text-gray-400" />
-            <input name="q" type="search" placeholder="Search…" className="flex-1 bg-transparent text-sm outline-none" />
-          </form>
-          <div className="grid gap-0.5">
-            {[
-              ...navLinks,
-              ...(session ? [] : [{ label: 'Login', href: '/login' }]),
-            ].map((item) => {
-              const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href)
-              return (
+        {open ? (
+          <div id="mobile-menu" className="max-h-[calc(100dvh-72px)] overflow-y-auto border-t border-[#dcdcdc] px-5 pb-6 pt-5 sm:px-8 lg:hidden">
+            <SearchForm />
+            <nav aria-label="Mobile" className="mt-4 grid">
+              {navLinks.map((item) => (
                 <Link
-                  key={item.href + item.label}
+                  key={item.href}
                   href={item.href}
                   onClick={() => setOpen(false)}
-                  className={`rounded px-3 py-2.5 text-sm font-medium ${
-                    active ? 'bg-blue-50 text-blue-700' : 'text-gray-700 hover:bg-gray-50'
-                  }`}
+                  aria-current={isActive(item.href) ? 'page' : undefined}
+                  className={`border-b border-[#ececec] py-3.5 text-sm font-medium uppercase ${isActive(item.href) ? 'text-[var(--slot4-accent)]' : ''}`}
                 >
                   {item.label}
                 </Link>
-              )
-            })}
-            {session && (
-              <button
-                type="button"
-                onClick={() => { logout(); setOpen(false) }}
-                className="rounded px-3 py-2.5 text-left text-sm font-medium text-gray-700 hover:bg-gray-50"
-              >
-                Logout
-              </button>
-            )}
+              ))}
+              <Link href={session ? '/create' : '/login'} onClick={() => setOpen(false)} className="border-b border-[#ececec] py-3.5 text-sm font-medium uppercase">
+                {session ? 'Write a draft' : 'Login'}
+              </Link>
+              {session ? (
+                <button type="button" onClick={() => { logout(); setOpen(false) }} className="border-b border-[#ececec] py-3.5 text-left text-sm font-medium uppercase">
+                  Logout
+                </button>
+              ) : null}
+            </nav>
           </div>
+        ) : null}
+      </header>
+
+      <div className="sticky top-0 z-50 hidden h-[60px] items-center justify-between bg-white px-[3.5%] shadow-[0_2px_4px_rgba(0,0,0,0.22)] lg:flex">
+        <nav aria-label="Main" className="flex items-center">
+          {navLinks.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={isActive(item.href) ? 'page' : undefined}
+              className={`px-2.5 py-2 text-[13px] font-medium uppercase transition hover:text-[var(--slot4-accent)] ${isActive(item.href) ? 'text-[var(--slot4-accent)]' : 'text-[#1c1c1c]'}`}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="flex items-center gap-1 text-[#1c1c1c]">
+          {firstTask ? (
+            <Link href={firstTask.route} aria-label={`Browse ${firstTask.label.toLowerCase()} posts`} className="flex h-10 w-10 items-center justify-center transition hover:text-[var(--slot4-accent)]">
+              <Images className="h-6 w-6" />
+            </Link>
+          ) : null}
+          {session ? (
+            <>
+              <Link href="/create" aria-label="Write a draft" className="flex h-10 w-10 items-center justify-center transition hover:text-[var(--slot4-accent)]"><PenLine className="h-5 w-5" /></Link>
+              <button type="button" onClick={logout} aria-label={`Log out ${session.name}`} className="flex h-10 w-10 items-center justify-center transition hover:text-[var(--slot4-accent)]"><LogOut className="h-5 w-5" /></button>
+            </>
+          ) : (
+            <Link href="/login" aria-label="Login" className="flex h-10 w-10 items-center justify-center transition hover:text-[var(--slot4-accent)]">
+              <CircleUserRound className="h-7 w-7" />
+            </Link>
+          )}
         </div>
-      ) : null}
-    </header>
+      </div>
+    </>
   )
 }

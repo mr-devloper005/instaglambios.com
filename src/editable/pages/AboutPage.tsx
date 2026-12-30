@@ -1,29 +1,29 @@
+import Link from 'next/link'
 import { SITE_CONFIG } from '@/lib/site-config'
 import { pagesContent } from '@/editable/content/pages.content'
+import { EditableSummaryNav } from '@/editable/components/EditableSummaryNav'
+import { SummaryLayout, pageTitleClass, primaryButtonClass, sheetInset } from '@/editable/sections/PageSections'
 import { EditableSiteShell } from '@/editable/shell/EditableSiteShell'
+
+const { about } = pagesContent
+const summary = [{ id: 'introduction', label: 'Introduction' }, ...about.values.map((value, index) => ({ id: `about-${index + 1}`, label: value.title }))]
 
 export default function AboutPage() {
   return (
     <EditableSiteShell>
-      <main className="px-4 py-14 sm:px-6 lg:px-8">
-        <section className="mx-auto grid max-w-[var(--editable-container)] gap-8 lg:grid-cols-[1.1fr_0.9fr]">
-          <article className="rounded-sm border border-[var(--editable-border)] bg-[var(--slot4-surface-bg)] p-8 lg:p-12">
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[var(--slot4-accent)]">{pagesContent.about.badge}</p>
-            <h1 className="editable-display mt-5 text-5xl font-semibold tracking-[-0.02em]">About {SITE_CONFIG.name}</h1>
-            <p className="mt-5 max-w-2xl text-base leading-8 text-[var(--slot4-muted-text)]">{pagesContent.about.description}</p>
-            <div className="mt-8 space-y-4 text-sm leading-8 text-[var(--slot4-muted-text)]">
-              {pagesContent.about.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
-            </div>
-          </article>
-          <aside className="space-y-4">
-            {pagesContent.about.values.map((value) => (
-              <div key={value.title} className="rounded-sm border border-[var(--editable-border)] bg-[var(--slot4-panel-bg)] p-6">
-                <h2 className="editable-display text-xl font-semibold">{value.title}</h2>
-                <p className="mt-3 text-sm leading-7 text-[var(--slot4-muted-text)]">{value.description}</p>
-              </div>
-            ))}
-          </aside>
-        </section>
+      <main className={`pb-16 pt-10 lg:pt-14 ${sheetInset}`}>
+        <SummaryLayout aside={<EditableSummaryNav items={summary} />}>
+          <h1 id="introduction" className={pageTitleClass}>About {SITE_CONFIG.name}</h1>
+          <p className="mt-6 text-[17px] leading-8">{about.description}</p>
+          {about.paragraphs.map((paragraph) => <p key={paragraph} className="mt-5 text-[15px] leading-7 text-[#3a3a3a]">{paragraph}</p>)}
+          {about.values.map((value, index) => (
+            <section key={value.title} id={`about-${index + 1}`} className="mt-10">
+              <h2 className="text-[1.375rem] font-bold uppercase leading-snug">{value.title}</h2>
+              <p className="mt-3 text-[15px] leading-7 text-[#3a3a3a]">{value.description}</p>
+            </section>
+          ))}
+          <Link href="/contact" className={`mt-10 ${primaryButtonClass}`}>Contact us</Link>
+        </SummaryLayout>
       </main>
     </EditableSiteShell>
   )

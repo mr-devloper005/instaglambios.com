@@ -1,17 +1,39 @@
 import Link from 'next/link'
 import { ArrowRight, Clock3 } from 'lucide-react'
 import type { SitePost } from '@/lib/site-connector'
-import type { TaskKey } from '@/lib/site-config'
+import { SITE_CONFIG, type TaskKey } from '@/lib/site-config'
+import { CATEGORY_OPTIONS, isValidCategory, normalizeCategory } from '@/lib/categories'
+import { EditableImage } from '@/editable/components/EditableImage'
+import { Chip } from '@/editable/sections/PageSections'
 import { editableDesignContract as dc, editablePalette as pal } from '@/editable/layouts/design-contract'
 
-export function getEditablePostImage(post?: SitePost | null) {
-  const media = Array.isArray(post?.media) ? post?.media : []
-  const mediaUrl = media.find((item) => typeof item?.url === 'string' && item.url)?.url
-  const content = post?.content && typeof post.content === 'object' ? post.content as Record<string, unknown> : {}
+export function getPostContent(post?: SitePost | null) {
+  return post?.content && typeof post.content === 'object' ? post.content as Record<string, unknown> : {}
+}
+
+const isImageUrl = (value: unknown): value is string => typeof value === 'string' && /^(https?:\/\/|\/(?!\/))/i.test(value.trim())
+
+/** Every usable image on a post, in display order, without duplicates. */
+export function getEditablePostImages(post?: SitePost | null): string[] {
+  const content = getPostContent(post)
+  const media = Array.isArray(post?.media) ? post.media.map((item) => item?.url) : []
   const images = Array.isArray(content.images) ? content.images : []
-  const contentImage = images.find((url): url is string => typeof url === 'string' && Boolean(url))
-  const logo = typeof content.logo === 'string' ? content.logo : ''
-  return mediaUrl || contentImage || logo || '/placeholder.svg?height=900&width=1400'
+  const single = ['image', 'featuredImage', 'thumbnail', 'avatar', 'logo'].map((key) => content[key])
+  return Array.from(new Set([...media, ...images, ...single].filter(isImageUrl).map((url) => url.trim())))
+}
+
+export function getEditablePostImage(post?: SitePost | null) {
+  return getEditablePostImages(post)[0] || '/placeholder.svg?height=900&width=1400'
+}
+
+/** First non-empty text value among the given content keys. */
+export function getPostField(post: SitePost, keys: string[]) {
+  const content = getPostContent(post)
+  for (const key of keys) {
+    const value = content[key]
+    if (typeof value === 'string' && value.trim()) return toPlainText(value)
+  }
+  return ''
 }
 
 // Reduce any content payload — rich HTML, entity-encoded HTML, or already-plain text — to
@@ -47,13 +69,72 @@ export function getEditableExcerpt(post?: SitePost | null, limit = 150) {
   return clean.length > limit ? `${clean.slice(0, limit).trim()}...` : clean
 }
 
-export function getEditableCategory(post?: SitePost | null) {
-  const content = post?.content && typeof post.content === 'object' ? post.content as Record<string, unknown> : {}
-  return (typeof content.category === 'string' && content.category) || post?.tags?.[0] || 'Featured'
+/** Category as published, or '' when the post has none. */
+export function getPostCategory(post?: SitePost | null) {
+  const category = getPostContent(post).category
+  if (typeof category !== 'string' || !category.trim()) return ''
+  const slug = normalizeCategory(category)
+  return CATEGORY_OPTIONS.find((item) => item.slug === slug)?.name || category.trim()
 }
 
-export function postHref(task: TaskKey, post: SitePost, route = `/${task}`) {
-  return `${route}/${post.slug}`
+export function getEditableCategory(post?: SitePost | null) {
+  return getPostCategory(post) || post?.tags?.[0] || 'Featured'
+}
+
+/** Archive link for a category, only when the archive can filter by it. */
+export function categoryHref(task: TaskKey, category: string) {
+  return category && isValidCategory(category) ? `${taskRoute(task)}?category=${normalizeCategory(category)}` : undefined
+}
+
+export function taskRoute(task: TaskKey) {
+  return SITE_CONFIG.tasks.find((item) => item.key === task)?.route || `/${task}`
+}
+
+export function postHref(task: TaskKey, post: SitePost, route = taskRoute(task)) {
+  return `${route}/${encodeURIComponent(post.slug)}`
+}
+
+/** Image-led card: picture, category, title, excerpt. */
+export function PostCard({ post, task }: { post: SitePost; task: TaskKey }) {
+  const href = postHref(task, post)
+  const category = getPostCategory(post)
+  const excerpt = getEditableExcerpt(post, 120)
+  return (
+    <article className="group flex min-w-0 flex-col">
+      <Link href={href} tabIndex={-1} aria-hidden="true" className="block aspect-[4/3] overflow-hidden bg-[#eef1f1]">
+        <EditableImage src={getEditablePostImage(post)} alt="" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" />
+      </Link>
+      {category ? <div className="mt-4"><Chip href={categoryHref(task, category)}>{category}</Chip></div> : null}
+      <h3 className="mt-3 text-[17px] font-bold uppercase leading-snug">
+        <Link href={href} className="line-clamp-3 break-words transition hover:text-[var(--slot4-accent)]">{post.title}</Link>
+      </h3>
+      {excerpt ? <p className="mt-2 line-clamp-2 break-words text-sm leading-6 text-[var(--slot4-muted-text)]">{excerpt}</p> : null}
+    </article>
+  )
+}
+
+/** Person or brand card: portrait, name, role. */
+export function ProfileCard({ post }: { post: SitePost }) {
+  const role = getPostField(post, ['role', 'designation', 'company', 'location']) || getPostCategory(post)
+  return (
+    <Link href={postHref('profile', post)} className="group flex min-w-0 items-center gap-4 border border-[#e6e6e6] p-4 transition hover:border-[var(--slot4-accent)]">
+      <span className="h-20 w-20 shrink-0 overflow-hidden bg-[#eef1f1]">
+        <EditableImage src={getEditablePostImage(post)} alt="" className="h-full w-full object-cover" />
+      </span>
+      <span className="min-w-0">
+        <span className="line-clamp-2 break-words text-base font-bold leading-snug transition group-hover:text-[var(--slot4-accent)]">{post.title}</span>
+        {role ? <span className="mt-1 line-clamp-1 text-sm text-[var(--slot4-muted-text)]">{role}</span> : null}
+      </span>
+    </Link>
+  )
+}
+
+export function TaskPostGrid({ posts, task }: { posts: SitePost[]; task: TaskKey }) {
+  return (
+    <div className={task === 'profile' ? 'grid gap-5 sm:grid-cols-2 xl:grid-cols-3' : 'grid gap-x-6 gap-y-10 sm:grid-cols-2 xl:grid-cols-3'}>
+      {posts.map((post) => task === 'profile' ? <ProfileCard key={post.id || post.slug} post={post} /> : <PostCard key={post.id || post.slug} post={post} task={task} />)}
+    </div>
+  )
 }
 
 export function EditorialFeatureCard({ post, href, label = 'Featured read' }: { post: SitePost; href: string; label?: string }) {
